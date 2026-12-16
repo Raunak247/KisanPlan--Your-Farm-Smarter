@@ -57,10 +57,22 @@ export function PlannerScreen({ navigation }: Props) {
               advisorDaily={advisor.status === "ready" ? advisor.daily : null}
             />
             <View style={styles.rowActions}>
-              <PrimaryButton label="What-If simulator" onPress={() => navigation.navigate("WhatIf")} />
-              <PrimaryButton label="AI farmer assistant" onPress={() => navigation.navigate("Assistant")} />
+              <PrimaryButton
+                label="What-If simulator"
+                icon="options-outline"
+                onPress={() => navigation.navigate("WhatIf")}
+              />
+              <PrimaryButton
+                label="AI farmer assistant"
+                icon="chatbubble-ellipses-outline"
+                onPress={() => navigation.navigate("Assistant")}
+              />
             </View>
-            <PrimaryButton label="Back to dashboard" onPress={() => navigation.navigate("Dashboard")} />
+            <PrimaryButton
+              label="Back to dashboard"
+              icon="arrow-back-outline"
+              onPress={() => navigation.navigate("Dashboard")}
+            />
           </View>
         )}
       </ScrollView>

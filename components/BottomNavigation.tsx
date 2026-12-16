@@ -17,10 +17,11 @@ const ITEMS: {
   id: MainTab;
   label: string;
   icon?: keyof typeof Ionicons.glyphMap;
+  activeIcon?: keyof typeof Ionicons.glyphMap;
 }[] = [
-  { id: "Dashboard", label: "Home", icon: "home-outline" },
-  { id: "Planner", label: "Planner", icon: "document-text-outline" },
-  { id: "Alerts", label: "Alerts", icon: "heart-outline" },
+  { id: "Dashboard", label: "Home", icon: "home-outline", activeIcon: "home" },
+  { id: "Planner", label: "Planner", icon: "calendar-outline", activeIcon: "calendar" },
+  { id: "Alerts", label: "Alerts", icon: "notifications-outline", activeIcon: "notifications" },
   { id: "More", label: "More" },
 ];
 
@@ -64,7 +65,11 @@ export function BottomNavigation({
             >
               <View style={selected ? styles.activeCircle : styles.idleSlot}>
                 {item.icon ? (
-                  <Ionicons name={item.icon} size={22} color={color} />
+                  <Ionicons
+                    name={selected && item.activeIcon ? item.activeIcon : item.icon}
+                    size={22}
+                    color={color}
+                  />
                 ) : (
                   <MoreIcon color={color} />
                 )}

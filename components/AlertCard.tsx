@@ -1,13 +1,14 @@
 import { StyleSheet, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import type { FarmAlert } from "../logic/plannerLogic";
 import { colors } from "../theme/colors";
 import { GlassCard } from "./ui";
 
 const TONE = {
-  danger: { bg: colors.dangerSoft, fg: colors.danger, border: "rgba(142, 42, 42, 0.25)" },
-  warning: { bg: colors.warningSoft, fg: colors.warning, border: "rgba(138, 90, 0, 0.25)" },
-  info: { bg: colors.accentSoft, fg: colors.primary, border: "rgba(72, 161, 77, 0.25)" },
-  ok: { bg: colors.okSoft, fg: colors.accent, border: "rgba(72, 161, 77, 0.25)" },
+  danger: { bg: colors.dangerSoft, fg: colors.danger, border: "rgba(142, 42, 42, 0.25)", icon: "alert-circle" as const },
+  warning: { bg: colors.warningSoft, fg: colors.warning, border: "rgba(138, 90, 0, 0.25)", icon: "warning" as const },
+  info: { bg: colors.accentSoft, fg: colors.primary, border: "rgba(72, 161, 77, 0.25)", icon: "information-circle" as const },
+  ok: { bg: colors.okSoft, fg: colors.accent, border: "rgba(72, 161, 77, 0.25)", icon: "checkmark-circle" as const },
 } as const;
 
 export function AlertCard({ alerts }: { alerts: FarmAlert[] }) {
@@ -15,7 +16,10 @@ export function AlertCard({ alerts }: { alerts: FarmAlert[] }) {
 
   return (
     <GlassCard>
-      <Text style={styles.kicker}>Today's Alerts</Text>
+      <View style={styles.headerRow}>
+        <Ionicons name="notifications-outline" size={18} color={colors.primary} />
+        <Text style={styles.kicker}>Today's Alerts</Text>
+      </View>
 
       {first ? (
         <View
@@ -24,7 +28,10 @@ export function AlertCard({ alerts }: { alerts: FarmAlert[] }) {
             { backgroundColor: TONE[first.tone].bg, borderColor: TONE[first.tone].border },
           ]}
         >
-          <Text style={[styles.title, { color: TONE[first.tone].fg }]}>{first.title}</Text>
+          <View style={styles.titleRow}>
+            <Ionicons name={TONE[first.tone].icon} size={18} color={TONE[first.tone].fg} />
+            <Text style={[styles.title, { color: TONE[first.tone].fg }]}>{first.title}</Text>
+          </View>
           <Text style={styles.message}>{first.message}</Text>
         </View>
       ) : (
@@ -39,7 +46,10 @@ export function AlertCard({ alerts }: { alerts: FarmAlert[] }) {
             { backgroundColor: TONE[alert.tone].bg, borderColor: TONE[alert.tone].border },
           ]}
         >
-          <Text style={[styles.extraTitle, { color: TONE[alert.tone].fg }]}>{alert.title}</Text>
+          <View style={styles.titleRow}>
+            <Ionicons name={TONE[alert.tone].icon} size={16} color={TONE[alert.tone].fg} />
+            <Text style={[styles.extraTitle, { color: TONE[alert.tone].fg }]}>{alert.title}</Text>
+          </View>
           <Text style={styles.extraMessage}>{alert.message}</Text>
         </View>
       ))}
@@ -48,11 +58,21 @@ export function AlertCard({ alerts }: { alerts: FarmAlert[] }) {
 }
 
 const styles = StyleSheet.create({
+  headerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 2,
+  },
   kicker: {
     fontSize: 15,
     fontWeight: "800",
     color: colors.primary,
-    marginBottom: 2,
+  },
+  titleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
   },
   banner: {
     marginTop: 10,
