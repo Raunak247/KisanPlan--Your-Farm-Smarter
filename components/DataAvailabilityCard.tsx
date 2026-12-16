@@ -10,6 +10,7 @@ type Props = {
   soilFreshness: Freshness;
   weatherSource: Source;
   soilSource: Source;
+  soilEstimated?: boolean;
   moistureSource: string;
   moistureStatus?: string;
 };
@@ -28,7 +29,7 @@ function label(source: Source, freshness: Freshness): string {
 }
 
 function tone(value: string): string {
-  if (value === "STALE DATA") {
+  if (value === "STALE DATA" || value === "ESTIMATE") {
     return colors.warning;
   }
   if (value === "UNAVAILABLE") {
@@ -42,11 +43,12 @@ export function DataAvailabilityCard({
   soilFreshness,
   weatherSource,
   soilSource,
+  soilEstimated,
   moistureSource,
   moistureStatus,
 }: Props) {
   const weatherLabel = label(weatherSource, weatherFreshness);
-  const soilLabel = label(soilSource, soilFreshness);
+  const soilLabel = soilEstimated ? "ESTIMATE" : label(soilSource, soilFreshness);
   const sensorLabel = moistureStatus === "offline" ? "SENSOR OFFLINE" : moistureSource.toUpperCase();
 
   return (

@@ -24,6 +24,14 @@ export type RootStackParamList = {
   More: undefined;
   ScanCrop: undefined;
   FieldMap: undefined;
+  WhatIf: undefined;
+  Assistant: undefined;
+  CropProfit: undefined;
+  Mandi: undefined;
+  CropRisk: undefined;
+  Schemes: undefined;
+  SoilIntelligence: undefined;
+  Economics: undefined;
 };
 
 type Props = NativeStackScreenProps<RootStackParamList, "Welcome">;

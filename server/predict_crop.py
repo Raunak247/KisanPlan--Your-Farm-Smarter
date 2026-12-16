@@ -16,7 +16,9 @@ SERVER_DIR = Path(__file__).resolve().parent
 
 # Candidate paths for model weights (first match wins)
 MODEL_CANDIDATE_PATHS = [
-    ROOT / "weights" / "crop_disease_model.pt",                          # primary ✓
+    ROOT / "weights" / "crop_disease_model_v2.pt",                       # retrained unified primary ✓
+    Path(r"E:\kisanplan_ml_training\models\crop_disease_model_v2.pt"),
+    ROOT / "weights" / "crop_disease_model.pt",                          # original EfficientNet-B0
     Path(r"E:\kisanplan_ml_training\models\crop_disease_model.pt"),      # training folder
     ROOT / "weights" / "disease.pt",                                     # YOLO fallback
     ROOT / "weights" / "best.pt",                                        # YOLO fallback 2
@@ -76,14 +78,16 @@ class ModelWrapper:
         self.idx_to_class = {}
         self.preprocess = None
         self.image_size = 224
+        self.mean = [0.485, 0.456, 0.406]
+        self.std = [0.229, 0.224, 0.225]
         self.loaded_path = None
         self._load()
 
     def _load(self):
-        # 1. Try PyTorch crop_disease_model.pt first
+        # 1. Try PyTorch unified/disease checkpoints first
         pt_path = None
         for p in MODEL_CANDIDATE_PATHS:
-            if p.exists() and p.name == "crop_disease_model.pt":
+            if p.exists() and p.name in ("crop_disease_model_v2.pt", "crop_disease_model.pt"):
                 pt_path = p
                 break
 
@@ -96,6 +100,8 @@ class ModelWrapper:
                     num_classes = checkpoint.get("num_classes", len(self.idx_to_class))
                     mean = checkpoint.get("mean", [0.485, 0.456, 0.406])
                     std = checkpoint.get("std", [0.229, 0.224, 0.225])
+                    self.mean = mean
+                    self.std = std
 
                     net = models.efficientnet_b0(weights=None)
                     in_features = net.classifier[1].in_features
@@ -148,15 +154,33 @@ class ModelWrapper:
         else:
             return self._fallback_prediction(image_path)
 
+    def _build_tta_batch(self, img: Image.Image) -> torch.Tensor:
+        """Build 5 complementary crops/views to stabilize leaf framing and detect OOD ambiguity."""
+        sz = self.image_size
+        norm = transforms.Normalize(mean=self.mean, std=self.std)
+        to_tensor = transforms.ToTensor()
+
+        r256 = transforms.Resize(int(sz * 1.143))(img)
+        v_center = transforms.CenterCrop(sz)(r256)
+        v_flip = transforms.functional.hflip(v_center)
+        v_full = transforms.Resize((sz, sz))(img)
+        r288 = transforms.Resize(int(sz * 1.286))(img)
+        v_tl, _, _, v_br, _ = transforms.FiveCrop(sz)(r288)
+
+        views = (v_center, v_flip, v_full, v_tl, v_br)
+        return torch.stack([norm(to_tensor(v)) for v in views]).to(self.device)
+
     def _predict_torch(self, image_path: str, topk: int = 5) -> Dict[str, Any]:
         img = Image.open(image_path).convert("RGB")
-        tensor = self.preprocess(img).unsqueeze(0).to(self.device)
+        batch = self._build_tta_batch(img)
 
         with torch.no_grad():
-            logits = self.model(tensor)
-            probs = torch.softmax(logits, dim=1)[0]
+            logits = self.model(batch)
+            probs_views = torch.softmax(logits, dim=1)
+            probs = probs_views.mean(dim=0)
 
-        top_probs, top_indices = torch.topk(probs, k=min(topk, len(self.idx_to_class)))
+        num_classes = len(probs)
+        top_probs, top_indices = torch.topk(probs, k=min(topk, num_classes))
         top_probs = top_probs.cpu().tolist()
         top_indices = top_indices.cpu().tolist()
 
@@ -180,26 +204,43 @@ class ModelWrapper:
         disease_title = best["disease"]
         conf = best["confidence"]
 
+        # Multi-view agreement, top-2 margin, and normalized Shannon entropy
+        top1_idx = top_indices[0]
+        view_argmax = probs_views.argmax(dim=1).cpu().tolist()
+        agree = sum(1 for v in view_argmax if v == top1_idx)
+        second_conf = predictions[1]["confidence"] if len(predictions) > 1 else 0.0
+        margin = round(conf - second_conf, 4)
+        entropy = round(
+            -float((probs * (probs + 1e-8).log()).sum())
+            / float(torch.log(torch.tensor(float(max(num_classes, 2))))),
+            4,
+        )
+
         # Parse detected name
+        is_canopy = "field_canopy" in raw_class.lower()
         is_healthy = "healthy" in raw_class.lower()
-        if is_healthy:
+        if is_canopy:
+            disease_title = "Field Canopy (Scan Single Leaf)"
+            detected = f"{crop} (Field View)"
+            status = "CROP IDENTIFIED"
+        elif is_healthy:
             detected = f"{crop} Healthy"
             status = "HEALTHY"
         else:
             detected = f"{crop} {disease_title}"
             status = "DISEASE DETECTED"
 
-        if conf >= 0.90:
+        calibrated_ok = (agree >= 4) and (margin >= 0.25) and (entropy <= 0.28)
+        if conf >= 0.90 and calibrated_ok:
             conf_level = "HIGH"
-        elif conf >= 0.75:
+        elif conf >= 0.75 and calibrated_ok:
             conf_level = "MODERATE"
         else:
             conf_level = "UNCERTAIN"
-            if not is_healthy:
-                status = "DISEASE UNCERTAIN"
+            status = "UNCERTAIN" if (is_healthy or is_canopy) else "DISEASE UNCERTAIN"
 
         # Lookup in knowledge base
-        kb_entry = self._lookup_kb(raw_class, crop, disease_title)
+        kb_entry = {} if is_canopy else self._lookup_kb(raw_class, crop, disease_title)
 
         treatment = kb_entry.get("treatment", [])
         if isinstance(treatment, str):
@@ -210,7 +251,9 @@ class ModelWrapper:
 
         # Default treatment/prevention fallback if not in KB
         if not treatment:
-            if is_healthy:
+            if is_canopy:
+                treatment = ["Field canopy photo detected. Hold the camera closer to a single leaf to check for diseases."]
+            elif is_healthy:
                 treatment = ["No disease treatment is indicated from this class."]
             else:
                 treatment = [
@@ -219,11 +262,14 @@ class ModelWrapper:
                     "Follow locally approved fungicide label/guidance if required.",
                 ]
         if not prevention:
-            prevention = [
-                "Avoid prolonged leaf wetness and overhead watering.",
-                "Remove and safely dispose of infected plant debris.",
-                "Maintain adequate plant spacing and inspect crop regularly.",
-            ]
+            if is_canopy:
+                prevention = ["Inspect individual leaves closely if you notice spots, rust, curling, or yellowing."]
+            else:
+                prevention = [
+                    "Avoid prolonged leaf wetness and overhead watering.",
+                    "Remove and safely dispose of infected plant debris.",
+                    "Maintain adequate plant spacing and inspect crop regularly.",
+                ]
 
         return {
             "crop": crop,
@@ -240,11 +286,26 @@ class ModelWrapper:
             "spraying_reason": "Weather conditions required before spraying",
             "top_predictions": predictions,
             "model_type": self.model_type,
+            "tta_agreement": f"{agree}/5",
+            "margin": margin,
+            "entropy": entropy,
             # Backwards compatibility fields
             "crop_class": crop.lower(),
             "disease_confidence": conf,
-            "disease_status": "healthy" if is_healthy else ("detected" if conf >= 0.75 else "uncertain"),
-            "disease_note": kb_entry.get("important_note", "Confirm diagnosis with local agronomy extension before chemical application."),
+            "disease_status": (
+                "not_assessed" if is_canopy
+                else ("uncertain" if conf_level == "UNCERTAIN"
+                      else ("healthy" if is_healthy else "detected"))
+            ),
+            "disease_note": (
+                "Crop identified from field view. Take a close-up photo of a single leaf for disease detection."
+                if is_canopy
+                else (
+                    "Uncertain prediction — retake a clear, close-up photo of a single leaf."
+                    if conf_level == "UNCERTAIN"
+                    else kb_entry.get("important_note", "Confirm diagnosis with local agronomy extension before chemical application.")
+                )
+            ),
         }
 
     def _predict_yolo(self, image_path: str, topk: int = 5) -> Dict[str, Any]:

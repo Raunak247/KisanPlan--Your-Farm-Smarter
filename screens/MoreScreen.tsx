@@ -3,6 +3,7 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { BOTTOM_NAV_CLEARANCE } from "../components/BottomNavigation";
 import { AppHeader, GlassCard, Screen } from "../components/ui";
 import { useFarm } from "../context/FarmContext";
+import { useLanguage } from "../context/LanguageContext";
 import { useRequireSession } from "../hooks/useRequireSession";
 import { colors } from "../theme/colors";
 import { cropById, stageLabel } from "../types/farm";
@@ -12,6 +13,7 @@ type Props = NativeStackScreenProps<RootStackParamList, "More">;
 
 export function MoreScreen({ navigation }: Props) {
   const { session, profile, demoMode, setDemoMode, signOut } = useFarm();
+  const { t } = useLanguage();
   useRequireSession();
   const crop = profile ? cropById(profile.crop) : null;
 
@@ -58,6 +60,43 @@ export function MoreScreen({ navigation }: Props) {
           >
             <Text style={styles.rowButtonText}>Field map</Text>
           </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="What-If simulator"
+            onPress={() => navigation.navigate("WhatIf")}
+            style={styles.rowButton}
+          >
+            <Text style={styles.rowButtonText}>{t("whatIfTitle", "What-If simulator")}</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="AI farmer assistant"
+            onPress={() => navigation.navigate("Assistant")}
+            style={styles.rowButton}
+          >
+            <Text style={styles.rowButtonText}>{t("assistantTitle", "AI farmer assistant")}</Text>
+          </Pressable>
+        </GlassCard>
+        <GlassCard>
+          <Text style={styles.kicker}>{t("moreModulesTitle", "KisanPlan 2.0 modules")}</Text>
+          <Pressable onPress={() => navigation.navigate("CropProfit")} style={styles.rowButton}>
+            <Text style={styles.rowButtonText}>{t("cropProfitTitle", "Crop profitability")}</Text>
+          </Pressable>
+          <Pressable onPress={() => navigation.navigate("Mandi")} style={styles.rowButton}>
+            <Text style={styles.rowButtonText}>{t("mandiTitle", "Smart mandi")}</Text>
+          </Pressable>
+          <Pressable onPress={() => navigation.navigate("CropRisk")} style={styles.rowButton}>
+            <Text style={styles.rowButtonText}>{t("cropRiskTitle", "Crop risk engine")}</Text>
+          </Pressable>
+          <Pressable onPress={() => navigation.navigate("Schemes")} style={styles.rowButton}>
+            <Text style={styles.rowButtonText}>{t("schemesTitle", "Schemes & insurance")}</Text>
+          </Pressable>
+          <Pressable onPress={() => navigation.navigate("SoilIntelligence")} style={styles.rowButton}>
+            <Text style={styles.rowButtonText}>{t("soilIntelTitle", "Soil & nutrients")}</Text>
+          </Pressable>
+          <Pressable onPress={() => navigation.navigate("Economics")} style={styles.rowButton}>
+            <Text style={styles.rowButtonText}>{t("economicsTitle", "Farm economics")}</Text>
+          </Pressable>
         </GlassCard>
         <Pressable
           accessibilityRole="switch"
@@ -70,8 +109,8 @@ export function MoreScreen({ navigation }: Props) {
             <Text style={styles.toggleTitle}>Demo sensor</Text>
             <Text style={styles.toggleHint}>
               {demoMode
-                ? "On. The dashboard still uses the ESP32 reading."
-                : "Off. The dashboard uses the ESP32 reading."}
+                ? "On. Uses live ESP32 if connected, or Demo moisture when offline."
+                : "Off. Uses live ESP32 reading only."}
             </Text>
           </View>
           <Text style={styles.toggleValue}>{demoMode ? "On" : "Off"}</Text>

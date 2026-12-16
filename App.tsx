@@ -13,6 +13,7 @@ import { AppLayout } from "./components/AppLayout";
 import { isMainTab } from "./components/BottomNavigation";
 import { LanguageProvider } from "./context/LanguageContext";
 import { FarmProvider } from "./context/FarmContext";
+import { FarmIntelligenceProvider } from "./context/FarmIntelligenceContext";
 import { PlanProvider } from "./context/PlanContext";
 import { AlertsScreen } from "./screens/AlertsScreen";
 import { DashboardScreen } from "./screens/DashboardScreen";
@@ -22,6 +23,14 @@ import { FieldMapScreen } from "./screens/FieldMapScreen";
 import { MoreScreen } from "./screens/MoreScreen";
 import { PlannerScreen } from "./screens/PlannerScreen";
 import { ScanCropScreen } from "./screens/ScanCropScreen";
+import { WhatIfScreen } from "./screens/WhatIfScreen";
+import { AssistantScreen } from "./screens/AssistantScreen";
+import { CropProfitScreen } from "./screens/CropProfitScreen";
+import { MandiScreen } from "./screens/MandiScreen";
+import { CropRiskScreen } from "./screens/CropRiskScreen";
+import { SchemesScreen } from "./screens/SchemesScreen";
+import { SoilIntelligenceScreen } from "./screens/SoilIntelligenceScreen";
+import { EconomicsScreen } from "./screens/EconomicsScreen";
 import {
   WelcomeScreen,
   type RootStackParamList,
@@ -114,6 +123,14 @@ function RootNavigation() {
           <Stack.Screen name="More" component={MoreScreen} />
           <Stack.Screen name="ScanCrop" component={ScanCropScreen} />
           <Stack.Screen name="FieldMap" component={FieldMapScreen} />
+          <Stack.Screen name="WhatIf" component={WhatIfScreen} />
+          <Stack.Screen name="Assistant" component={AssistantScreen} />
+          <Stack.Screen name="CropProfit" component={CropProfitScreen} />
+          <Stack.Screen name="Mandi" component={MandiScreen} />
+          <Stack.Screen name="CropRisk" component={CropRiskScreen} />
+          <Stack.Screen name="Schemes" component={SchemesScreen} />
+          <Stack.Screen name="SoilIntelligence" component={SoilIntelligenceScreen} />
+          <Stack.Screen name="Economics" component={EconomicsScreen} />
         </Stack.Navigator>
       </AppLayout>
     </NavigationContainer>
@@ -128,7 +145,9 @@ export default function App() {
         <LanguageProvider>
           <FarmProvider>
             <PlanProvider>
-              <RootNavigation />
+              <FarmIntelligenceProvider>
+                <RootNavigation />
+              </FarmIntelligenceProvider>
             </PlanProvider>
           </FarmProvider>
         </LanguageProvider>

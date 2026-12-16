@@ -56,6 +56,10 @@ export function PlannerScreen({ navigation }: Props) {
               days={plan.days}
               advisorDaily={advisor.status === "ready" ? advisor.daily : null}
             />
+            <View style={styles.rowActions}>
+              <PrimaryButton label="What-If simulator" onPress={() => navigation.navigate("WhatIf")} />
+              <PrimaryButton label="AI farmer assistant" onPress={() => navigation.navigate("Assistant")} />
+            </View>
             <PrimaryButton label="Back to dashboard" onPress={() => navigation.navigate("Dashboard")} />
           </View>
         )}
@@ -100,5 +104,8 @@ const styles = StyleSheet.create({
   },
   button: {
     marginTop: 14,
+  },
+  rowActions: {
+    gap: 10,
   },
 });

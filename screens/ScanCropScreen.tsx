@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -16,13 +16,12 @@ import {
   SecondaryButton,
 } from "../components/ui";
 import { useFarm } from "../context/FarmContext";
+import { useFarmIntelligence } from "../context/FarmIntelligenceContext";
 import { usePlan } from "../context/PlanContext";
 import { useRequireSession } from "../hooks/useRequireSession";
+import { buildFertilizerPayload } from "../logic/soilIntelligenceLogic";
 import { predictCropImage, type CropScan } from "../services/predictService";
-import {
-  getFertilizerRecommendation,
-  type FertilizerResult,
-} from "../services/fertilizerService";
+import { getFertilizerRecommendation } from "../services/fertilizerService";
 import { colors } from "../theme/colors";
 import type { RootStackParamList } from "./WelcomeScreen";
 
@@ -30,7 +29,8 @@ type Props = NativeStackScreenProps<RootStackParamList, "ScanCrop">;
 
 export function ScanCropScreen({ navigation }: Props) {
   const { setScan, scan: savedScan, profile } = useFarm();
-  const { plan, moisture } = usePlan();
+  const { plan, moisture, soil } = usePlan();
+  const { manualSoil, lastFertilizer, setLastFertilizer } = useFarmIntelligence();
   useRequireSession();
 
   const [photoUri, setPhotoUri] = useState<string | null>(null);
@@ -38,7 +38,34 @@ export function ScanCropScreen({ navigation }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<CropScan | null>(savedScan);
-  const [fertilizerResult, setFertilizerResult] = useState<FertilizerResult | null>(null);
+  const fertilizerResult = lastFertilizer?.result ?? null;
+  const fertUsedDefaults = lastFertilizer?.usedDefaults ?? true;
+
+  // Sync fertilizer recommendation if user updates Soil & Nutrients after a scan
+  useEffect(() => {
+    if (!result || !lastFertilizer) return;
+    if (lastFertilizer.soilUpdatedAt === manualSoil.updatedAt) return;
+    const todayWeather = plan?.days[0];
+    const fertPayload = buildFertilizerPayload({
+      crop: result.crop,
+      stage: profile?.stage ?? "vegetative",
+      temperature: todayWeather?.temperatureMax ?? 28,
+      humidity: todayWeather?.humidityMean ?? 65,
+      rainfall: todayWeather?.rainfallMm ?? 1200,
+      soilMoisture: moisture?.moisture ?? 40,
+      soil,
+      manual: manualSoil,
+    });
+    void getFertilizerRecommendation(fertPayload.features)
+      .then((res) =>
+        setLastFertilizer({
+          result: res,
+          usedDefaults: fertPayload.usedDefaults,
+          soilUpdatedAt: manualSoil.updatedAt,
+        }),
+      )
+      .catch(() => {});
+  }, [manualSoil.updatedAt]);
 
   const takePhoto = async (useCamera: boolean) => {
     setError(null);
@@ -82,25 +109,6 @@ export function ScanCropScreen({ navigation }: Props) {
     setResult(null);
   };
 
-  // ── Helpers to derive real values from app context ───────────────────────
-  const currentSeason = (): string => {
-    const month = new Date().getMonth() + 1; // 1–12
-    if (month >= 6 && month <= 10) return "Kharif";   // Jun–Oct
-    if (month >= 11 || month <= 3) return "Rabi";     // Nov–Mar
-    return "Zaid";                                     // Apr–May
-  };
-
-  const stageToLabel = (stage: string): string => {
-    const map: Record<string, string> = {
-      germination: "Sowing",
-      vegetative:  "Vegetative",
-      flowering:   "Flowering",
-      fruiting:    "Fruiting",
-      maturity:    "Maturity",
-    };
-    return map[stage] ?? "Vegetative";
-  };
-
   const detect = async () => {
     if (!photoBase64) {
       setError("Take a photo or choose one first.");
@@ -108,46 +116,35 @@ export function ScanCropScreen({ navigation }: Props) {
     }
     setBusy(true);
     setError(null);
-    setFertilizerResult(null);
+    setLastFertilizer(null);
     try {
       const prediction = await predictCropImage(photoBase64);
       setResult(prediction);
       setScan(prediction);
 
-      // ── Real values from app context ──────────────────────────────────────
+      // ── Real values from app context + Soil Intelligence ──────────────────
       const todayWeather   = plan?.days[0];
-      const liveMoisture   = moisture?.moisture;          // IoT sensor (real)
+      const liveMoisture   = moisture?.moisture;
       const farmStage      = profile?.stage ?? "vegetative";
-      const farmSeason     = currentSeason();             // calendar month (real)
+      const fertPayload    = buildFertilizerPayload({
+        crop: prediction.crop,
+        stage: farmStage,
+        temperature: todayWeather?.temperatureMax ?? 28,
+        humidity: todayWeather?.humidityMean ?? 65,
+        rainfall: todayWeather?.rainfallMm ?? 1200,
+        soilMoisture: liveMoisture ?? 40,
+        soil,
+        manual: manualSoil,
+      });
 
-      getFertilizerRecommendation({
-        // ✅ Real — from photo scan
-        Crop_Type:          prediction.crop,
-        // ✅ Real — from farm profile stage
-        Crop_Growth_Stage:  stageToLabel(farmStage),
-        // ✅ Real — from live weather API
-        Temperature:        todayWeather?.temperatureMax ?? 28,
-        Humidity:           todayWeather?.humidityMean   ?? 65,
-        Rainfall:           todayWeather?.rainfallMm     ?? 1200,
-        // ✅ Real — from IoT sensor (falls back to 40 if hardware not connected)
-        Soil_Moisture:      liveMoisture ?? 40,
-        // ✅ Real — from calendar
-        Season:             farmSeason,
-        // ── Defaults (hardware/soil test needed for these) ──────────────────
-        Soil_pH:            6.5,
-        Organic_Carbon:     0.8,
-        Electrical_Conductivity: 1.2,
-        Nitrogen_Level:     80,
-        Phosphorus_Level:   40,
-        Potassium_Level:    60,
-        Fertilizer_Used_Last_Season: 150,
-        Yield_Last_Season:  4.0,
-        Soil_Type:          "Loamy",
-        Irrigation_Type:    "Canal",
-        Previous_Crop:      "Wheat",
-        Region:             "Central",
-      })
-        .then(setFertilizerResult)
+      getFertilizerRecommendation(fertPayload.features)
+        .then((res) =>
+          setLastFertilizer({
+            result: res,
+            usedDefaults: fertPayload.usedDefaults,
+            soilUpdatedAt: manualSoil.updatedAt,
+          }),
+        )
         .catch(() => {/* silently ignore if fertilizer API is unavailable */});
 
     } catch (err) {
@@ -181,6 +178,11 @@ export function ScanCropScreen({ navigation }: Props) {
           Photograph a single leaf in clear lighting, or pick an existing image
           from your device.
         </Text>
+        {profile?.crop === "cotton" ? (
+          <Text style={[styles.help, { color: colors.warning, fontWeight: "700" }]}>
+            Note: Cotton leaf diseases are not covered by the current image model yet. Consult a local agronomist for cotton leaf issues.
+          </Text>
+        ) : null}
 
         {photoUri ? (
           <Image source={{ uri: photoUri }} style={styles.photo} />
@@ -330,7 +332,9 @@ export function ScanCropScreen({ navigation }: Props) {
         {fertilizerResult ? (
           <View style={styles.fertCard}>
             <View style={styles.fertHeader}>
-              <Text style={styles.fertTitle}>FERTILIZER RECOMMENDATION</Text>
+              <Text style={styles.fertTitle}>
+                FERTILIZER RECOMMENDATION ({fertUsedDefaults ? "USING DEFAULT SOIL" : "MEASURED SOIL"})
+              </Text>
             </View>
             <View style={styles.section}>
               <View style={styles.row}>

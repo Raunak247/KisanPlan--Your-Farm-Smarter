@@ -226,21 +226,21 @@ export function PlanProvider({ children }: { children: ReactNode }) {
     if (sensor?.source === "iot") {
       return sensor;
     }
-    if (iotSensorUrl()) {
-      return sensor ?? OFFLINE;
-    }
     if (demoMode) {
       return {
         moisture: Math.max(0, Math.min(100, Math.round(demoMoisture))),
         source: "demo",
-        label: "DEMO sensor",
+        label: iotSensorUrl() ? "DEMO (ESP32 offline)" : "DEMO sensor",
       };
+    }
+    if (iotSensorUrl()) {
+      return sensor ?? OFFLINE;
     }
     if (sensor && sensor.source !== "demo") {
       return sensor;
     }
     return UNAVAILABLE;
-  }, [sensor, demoMode, demoMoisture]); // iotSensorUrl() is env and does not change during a session
+  }, [sensor, demoMode, demoMoisture]);
 
   const plan = useMemo(() => {
     if (!weatherForPlace || !soilForPlace || !profile) {

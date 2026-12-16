@@ -58,6 +58,9 @@ function readEnv(name: string): string | undefined {
 
 /** ESP32 bridge. Expected JSON: { "soilMoisture": 42, "status": "live" }. */
 export function iotSensorUrl(): string | undefined {
+  if (typeof window !== "undefined" && window?.location?.hostname) {
+    return `http://${window.location.hostname}:5001/api/sensor`;
+  }
   return readEnv("EXPO_PUBLIC_IOT_SENSOR_URL");
 }
 

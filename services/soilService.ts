@@ -188,7 +188,7 @@ async function fetchSoilGrids(latitude: number, longitude: number): Promise<Soil
     `?lon=${longitude}&lat=${latitude}` +
     "&property=clay&property=sand&property=silt&depth=0-5cm&depth=5-15cm&value=mean";
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5000);
+  const timer = setTimeout(() => controller.abort(), 9000);
   try {
     const response = await fetch(url, { signal: controller.signal });
     if (!response.ok) {

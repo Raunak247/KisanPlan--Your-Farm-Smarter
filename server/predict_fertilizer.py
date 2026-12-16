@@ -135,12 +135,21 @@ class FertilizerModelWrapper:
         )
         num_scaled = (num_vals - self.num_mean) / (self.num_scale + 1e-9)
 
-        # Categorical: ordinal encode
+        # Categorical: ordinal encode with case/alias normalization
+        aliases = {
+            "Soil_Type": {"silty": "Silt", "loam": "Loamy", "clay loam": "Clay", "sandy loam": "Sandy", "silt loam": "Silt"},
+            "Crop_Type": {"corn": "Maize"},
+            "Crop_Growth_Stage": {"maturity": "Harvest", "fruiting": "Flowering", "germination": "Sowing"},
+        }
         cat_encoded = []
         for i, col in enumerate(self.categorical_cols):
-            val = str(features.get(col, ""))
+            val = str(features.get(col, "")).strip()
+            val = aliases.get(col, {}).get(val.lower(), val)
             cats = self.cat_categories[i]
             idx = np.where(cats == val)[0]
+            if len(idx) == 0:
+                lower_cats = np.char.lower(cats.astype(str))
+                idx = np.where(lower_cats == val.lower())[0]
             cat_encoded.append(float(idx[0]) if len(idx) > 0 else -1.0)
 
         combined = np.hstack([num_scaled, cat_encoded]).astype(np.float32)
